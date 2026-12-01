@@ -11,6 +11,9 @@ export const COMMAND_TIMEOUT_MS = 20_000
 /** How long an ack that arrived before its HTTP response is kept around */
 const EARLY_ACK_TTL_MS = 30_000
 
+/** How long a command this browser sent is remembered, to recognize the server's notification about it */
+const OWN_COMMAND_TTL_MS = 5 * 60_000
+
 export interface PendingCommand {
   /** Local id, also sent as the Idempotency-Key */
   key: string
@@ -88,6 +91,13 @@ export function createCommandController(deps: CommandControllerDeps) {
   const pending = new Map<string, PendingCommand>() // by deviceId
   const timers = new Map<string, ReturnType<typeof setTimeout>>() // by deviceId
   const earlyAcks = new Map<string, { ack: CommandAck; at: number }>() // by commandId
+  const ownIds = new Map<string, number>() // commandId -> when this browser learned it
+
+  function rememberOwn(commandId: string) {
+    const t = now()
+    for (const [id, at] of ownIds) if (t - at > OWN_COMMAND_TTL_MS) ownIds.delete(id)
+    ownIds.set(commandId, t)
+  }
 
   const emit = () => deps.onPendingChange(Object.fromEntries(pending))
 
@@ -146,6 +156,9 @@ export function createCommandController(deps: CommandControllerDeps) {
   }
 
   function handleResponse(key: string, res: CommandResponse | undefined) {
+    const commandId = res && typeof res === 'object' && typeof res.commandId === 'string' ? res.commandId : null
+    // Remembered even if the command already resolved, so its notification is still recognized
+    if (commandId) rememberOwn(commandId)
     const cmd = current(key)
     if (!cmd) return // already resolved (e.g. the device reached its target first)
 
@@ -157,7 +170,6 @@ export function createCommandController(deps: CommandControllerDeps) {
       return
     }
 
-    const commandId = res && typeof res.commandId === 'string' ? res.commandId : null
     if (commandId) {
       cmd.commandId = commandId
       emit()
@@ -240,12 +252,30 @@ export function createCommandController(deps: CommandControllerDeps) {
 
     handleAck,
 
+    /**
+     * Whether a server notification is about a command this browser sent. Its own toast
+     * ("… 완료" / "… 실패") already told the user, so the notification needn't pop up again.
+     */
+    isOwnCommand(ref: { commandId?: unknown; deviceId?: unknown; action?: unknown; source?: unknown }): boolean {
+      const id = typeof ref.commandId === 'string' || typeof ref.commandId === 'number' ? String(ref.commandId) : ''
+      if (!id) return false
+      // Commands from the web are MANUAL; an automation's result is never ours
+      if (typeof ref.source === 'string' && !['MANUAL', 'REMOTE'].includes(ref.source.trim().toUpperCase())) return false
+      const at = ownIds.get(id)
+      if (at !== undefined && now() - at <= OWN_COMMAND_TTL_MS) return true
+      // The outcome can race ahead of the HTTP response that carries the id; the server
+      // allows one pending command per device, so a match on device + action is ours
+      const cmd = typeof ref.deviceId === 'string' ? pending.get(ref.deviceId) : undefined
+      return !!cmd && cmd.commandId === null && cmd.action === ref.action
+    },
+
     dispose() {
       unsubscribe()
       for (const t of timers.values()) clearTimeout(t)
       timers.clear()
       pending.clear()
       earlyAcks.clear()
+      ownIds.clear()
     },
   }
 }

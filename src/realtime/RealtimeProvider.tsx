@@ -54,6 +54,8 @@ function applyMessage(queryClient: QueryClient, message: ServerMessage) {
     case 'notification.new':
       addNotification(queryClient, message.payload)
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
+      // A command sent from this screen already got its own "… 완료/실패" toast: list it, don't pop it up twice
+      if (commandController.isOwnCommand(message.payload.data)) break
       showToast({
         tone: 'info',
         title: message.payload.title ?? '알림',
