@@ -725,6 +725,7 @@ AUTOMATION 테이블 행을 그대로 주는 **규칙 목록 형식(권장)** �
 - `title`/`body` 중 하나만 있어도 됩니다. `message` 키도 `body`로 받습니다.
 - `read`가 있으면 서버가 읽음을 추적하는 것으로 보고, 목록을 열었을 때 `PATCH /api/notifications/{id}/read`를 호출합니다. **없으면 프론트가 브라우저에 "마지막으로 본 시각"을 저장해 안 읽은 개수를 셉니다.** PATCH가 404/405면 그 뒤로 호출하지 않습니다.
 - `data.type`으로 아이콘을 고릅니다: `device.*`/`command`, `edge.recovered`, `prediction.*`, `recommendation.*`.
+- **제어 주체 배지:** 기기 명령 알림(`device.command`, `prediction.command`)의 `data.source`로 제목 옆에 배지를 붙입니다. `MANUAL` → "수동", `AUTO` → "자동"(규칙), `APPROVED` → "자동"(추천 승인), `PREDICTION` → "자동"(AI 예측). 엣지 자체 제어(`device.command.requested`)도 "자동"입니다. 모르는 값이거나 `source`가 없으면 배지를 붙이지 않습니다. 같은 배지가 토스트에도 나옵니다.
 - `notification.new` WebSocket 메시지의 payload도 같은 형식입니다. 받으면 토스트로 띄우고 목록 맨 위에 넣습니다.
 
 ### 8-6. 팀에서 정해야 할 것

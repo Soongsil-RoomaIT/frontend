@@ -323,3 +323,57 @@ describe('request errors', () => {
     expect(t.applyDevice).not.toHaveBeenCalled()
   })
 })
+
+describe('recognizing notifications about own commands', () => {
+  it('knows a command id it got from the server', async () => {
+    const h = setup()
+    h.ctrl.run(windowClosed, 'OPEN')
+    h.resolveSend({ commandId: 'cmd-1', status: 'PENDING' })
+    await flush()
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1', deviceId: 'window-1', action: 'OPEN', source: 'MANUAL' })).toBe(true)
+    // Still known after the command finished
+    h.ctrl.handleAck(ack('EXECUTED', { device: opened() }))
+    await flush()
+    expect(h.outcomes).toHaveLength(1)
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1' })).toBe(true)
+  })
+
+  it('does not claim other commands, automation results, or notifications without an id', async () => {
+    const h = setup()
+    h.ctrl.run(windowClosed, 'OPEN')
+    h.resolveSend({ commandId: 'cmd-1', status: 'PENDING' })
+    await flush()
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-9', deviceId: 'window-1', action: 'OPEN' })).toBe(false)
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1', source: 'AUTO' })).toBe(false)
+    expect(h.ctrl.isOwnCommand({ deviceId: 'window-1', action: 'OPEN' })).toBe(false)
+    expect(h.ctrl.isOwnCommand({})).toBe(false)
+  })
+
+  it('remembers the id even if the command resolved before the HTTP response', async () => {
+    const h = setup()
+    h.ctrl.run(windowClosed, 'OPEN')
+    h.pushDevices([opened()])
+    expect(h.outcomes).toHaveLength(1)
+    h.resolveSend({ commandId: 'cmd-1', status: 'PENDING' })
+    await flush()
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1' })).toBe(true)
+  })
+
+  it('matches by device and action while the HTTP response (and id) is still on its way', () => {
+    const h = setup()
+    h.ctrl.run(windowClosed, 'OPEN')
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1', deviceId: 'window-1', action: 'OPEN', source: 'MANUAL' })).toBe(true)
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1', deviceId: 'window-1', action: 'CLOSE' })).toBe(false)
+  })
+
+  it('forgets after a while', async () => {
+    const h = setup()
+    h.ctrl.run(windowClosed, 'OPEN')
+    h.resolveSend({ commandId: 'cmd-1', status: 'PENDING' })
+    await flush()
+    h.ctrl.handleAck(ack('EXECUTED', { device: opened() }))
+    await flush()
+    vi.setSystemTime(T0 + 6 * 60_000)
+    expect(h.ctrl.isOwnCommand({ commandId: 'cmd-1' })).toBe(false)
+  })
+})

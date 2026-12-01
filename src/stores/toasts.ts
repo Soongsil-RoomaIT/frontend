@@ -1,10 +1,13 @@
 import { create } from 'zustand'
+import type { ControlSourceInfo } from '@/features/notifications/controlSource'
 
 export interface Toast {
   id: number
   tone: 'success' | 'error' | 'info'
   title: string
   detail?: string
+  /** Who moved the device, for command notifications ("수동" / "자동") */
+  source?: ControlSourceInfo
 }
 
 interface ToastState {
