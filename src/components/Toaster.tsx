@@ -1,4 +1,5 @@
 import { CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
+import { ControlSourceBadge } from '@/features/notifications/ControlSourceBadge'
 import { dismissToast, useToastStore, type Toast } from '@/stores/toasts'
 
 const toneIcon: Record<Toast['tone'], { icon: typeof Info; className: string }> = {
@@ -25,7 +26,10 @@ export function Toaster() {
           >
             <Icon className={`mt-0.5 size-4 shrink-0 ${className}`} aria-hidden />
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{t.title}</p>
+              <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                {t.title}
+                {t.source && <ControlSourceBadge source={t.source} />}
+              </p>
               {t.detail && <p className="mt-0.5 text-xs text-muted">{t.detail}</p>}
             </div>
             <button

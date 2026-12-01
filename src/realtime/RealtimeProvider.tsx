@@ -4,6 +4,7 @@ import { upsertDevice } from '@/api/deviceCache'
 import { queryKeys } from '@/api/queryKeys'
 import type { EdgeStatus, Prediction, SensorReading } from '@/api/types'
 import { commandController } from '@/features/control/commands'
+import { controlSource } from '@/features/notifications/controlSource'
 import { addNotification } from '@/features/notifications/queries'
 import { upsertRecommendation } from '@/features/recommendation/queries'
 import { changeText, isProposed, targetRule } from '@/features/recommendation/recommendations'
@@ -53,7 +54,12 @@ function applyMessage(queryClient: QueryClient, message: ServerMessage) {
     case 'notification.new':
       addNotification(queryClient, message.payload)
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
-      showToast({ tone: 'info', title: message.payload.title ?? '알림', detail: message.payload.title ? message.payload.body : undefined })
+      showToast({
+        tone: 'info',
+        title: message.payload.title ?? '알림',
+        detail: message.payload.title ? message.payload.body : undefined,
+        source: controlSource(message.payload) ?? undefined,
+      })
       break
     case 'heartbeat':
       // Liveness only; RealtimeClient already noted the frame

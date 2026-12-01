@@ -3,6 +3,8 @@ import { useEffect } from 'react'
 import type { AppNotification } from '@/api/types'
 import { PageHeader } from '@/components/PageHeader'
 import { useMarkRead, useNotifications } from '@/features/notifications/queries'
+import { ControlSourceBadge } from '@/features/notifications/ControlSourceBadge'
+import { controlSource } from '@/features/notifications/controlSource'
 import { isUnread, notificationKind, type NotificationKind } from '@/features/notifications/unread'
 import { formatRelative } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
@@ -30,6 +32,7 @@ const dayLabel = (ms: number, now: number) => {
 
 function Item({ n, unread, now }: { n: AppNotification; unread: boolean; now: number }) {
   const Icon = kindIcon[notificationKind(n)]
+  const source = controlSource(n)
   const createdMs = n.createdAt ? Date.parse(n.createdAt) : null
   return (
     <li className="flex items-start gap-3 px-4 py-3" aria-label={unread ? '읽지 않음' : undefined}>
@@ -37,7 +40,14 @@ function Item({ n, unread, now }: { n: AppNotification; unread: boolean; now: nu
         <Icon className="size-4" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        {n.title && <p className={`text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>{n.title}</p>}
+        {n.title ? (
+          <p className={`flex flex-wrap items-center gap-1.5 text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>
+            {n.title}
+            {source && <ControlSourceBadge source={source} />}
+          </p>
+        ) : (
+          source && <ControlSourceBadge source={source} />
+        )}
         <p className={`text-sm ${n.title ? 'text-muted' : unread ? 'font-semibold' : ''}`}>{n.body}</p>
         {createdMs !== null && (
           <time dateTime={n.createdAt ?? undefined} className="text-xs text-muted" title={new Date(createdMs).toLocaleString('ko-KR')}>

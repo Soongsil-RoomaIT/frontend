@@ -164,7 +164,7 @@ export function markRead(id: string) {
 
 // Seed a few entries so the list isn't empty on first open
 cloud.notifications = [
-  { id: `n-${seq++}`, title: '공기청정기 켜기', body: '외기 초미세먼지 41µg/m³ (기준 35) · 자동 실행', createdAt: iso(Date.now() - 50 * MINUTE), read: true, data: { type: 'device.command', deviceId: 'purifier-1' } },
+  { id: `n-${seq++}`, title: '공기청정기 켜기', body: '외기 초미세먼지 41µg/m³ (기준 35) · 자동 실행', createdAt: iso(Date.now() - 50 * MINUTE), read: true, data: { type: 'device.command', deviceId: 'purifier-1', source: 'AUTO', status: 'EXECUTED' } },
   { id: `n-${seq++}`, title: '기기 연결 복구', body: '3분 12초 동안 끊겨 있었고, 로컬 자동제어 1건을 실행했습니다', createdAt: iso(Date.now() - 26 * HOUR), read: true, data: { type: 'edge.recovered' } },
 ]
 
@@ -184,21 +184,39 @@ function autoCommand(deviceId: string, action: 'OPEN' | 'CLOSE' | 'ON' | 'OFF', 
   const result = handleCommand(deviceId, action, null)
   if (result.status >= 400) return
   lastRun.set(key, now)
-  const verb = { OPEN: '열기', CLOSE: '닫기', ON: '켜기', OFF: '끄기' }[action]
+  const verb = VERB[action]
   pendingReasons.set((result.body as { commandId: string }).commandId, { title: `${device.name} ${verb}`, reason, deviceId, source })
 }
 
 const pendingReasons = new Map<string, { title: string; reason: string; deviceId: string; source: string }>()
-onCommandResult((commandId, status, failReason) => {
+const VERB = { OPEN: '열기', CLOSE: '닫기', ON: '켜기', OFF: '끄기' } as const
+
+onCommandResult((commandId, status, failReason, command) => {
   const p = pendingReasons.get(commandId)
-  if (!p) return
+  if (!p) {
+    // Not issued by the automation: a user's remote command. The cloud logs those too (source MANUAL).
+    const device = state.devices.find((d) => d.id === command.deviceId)
+    if (!device) return
+    const title = `${device.name} ${VERB[command.action]}`
+    notify(status === 'EXECUTED' ? title : `${title} 실패`, status === 'EXECUTED' ? '사용자 원격 조작' : (failReason ?? '기기가 응답하지 않습니다.'), {
+      type: 'device.command', deviceId: command.deviceId, action: command.action, commandId, source: 'MANUAL', status,
+    })
+    return
+  }
   pendingReasons.delete(commandId)
   // The edge's own actions (gas) are announced by their event, not per command
   if (p.source === 'edge') return
   notify(
     status === 'EXECUTED' ? p.title : `${p.title} 실패`,
     status === 'EXECUTED' ? `${p.reason} · 자동 실행` : (failReason ?? '기기가 응답하지 않습니다.'),
-    { type: p.source === 'prediction' ? 'prediction.control' : 'device.command', deviceId: p.deviceId, commandId },
+    {
+      type: p.source === 'prediction' ? 'prediction.command' : 'device.command',
+      deviceId: p.deviceId,
+      commandId,
+      // cloud-server COMMAND.source
+      source: p.source === 'prediction' ? 'PREDICTION' : 'AUTO',
+      status,
+    },
   )
 })
 
