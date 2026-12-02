@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, serverMessage } from '@/api/client'
+import { ApiError, apiFetch, serverMessage } from '@/api/client'
 import { api } from '@/api/endpoints'
 import { queryKeys } from '@/api/queryKeys'
 import type { Recommendation, RecommendationList } from '@/api/types'
@@ -14,6 +14,27 @@ export const useRecommendations = () =>
     queryFn: api.getRecommendations,
     staleTime: RECOMMENDATION_REFRESH_MS / 2,
     refetchInterval: RECOMMENDATION_REFRESH_MS,
+  })
+
+type WindowRecommendation = {
+  deviceId: string
+  action: 'OPEN' | 'CLOSE' | 'HOLD'
+  reason: 'RAIN_FORECAST' | 'WINDOW_MODEL_RECOMMENDATION' | 'RULE_CONFLICT'
+  threshold?: number
+}
+
+export const useWindowRecommendation = () =>
+  useQuery({
+    queryKey: ['recommendations', 'window'],
+    queryFn: async () => {
+      try {
+        return await apiFetch<WindowRecommendation | null>('/api/recommendations/window')
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    refetchInterval: 15_000,
   })
 
 export type RecommendationVerb = 'apply' | 'reject' | 'revert'

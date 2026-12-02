@@ -4,7 +4,7 @@ import type { AutomationRule, Recommendation } from '@/api/types'
 import { useAutomation } from '@/features/automation/queries'
 import { formatRelative } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
-import { useRecommendationAction } from './queries'
+import { useRecommendationAction, useWindowRecommendation } from './queries'
 import { changeText, isApplied, isProposed, recommendationStatus, sortRecommendations, targetRule } from './recommendations'
 import { useRecommendations } from './queries'
 
@@ -89,12 +89,21 @@ function Card({ r, rules }: { r: Recommendation; rules: readonly AutomationRule[
   )
 }
 
+const windowAdvice = {
+  OPEN: { title: '창문 열기 추천', detail: '현재 실내외 상태를 바탕으로 환기를 추천합니다.' },
+  CLOSE: { title: '창문 닫기 추천', detail: '현재 실내외 상태를 바탕으로 창문을 닫는 것을 추천합니다.' },
+  HOLD: { title: '창문 상태 유지', detail: '현재 창문 상태를 유지하는 것을 추천합니다.' },
+} as const
+
 const HISTORY_LIMIT = 5
 
 /** AI threshold recommendations: proposed ones to act on, then recent decisions (SAD ADR-011 ②) */
 export function RecommendationSection() {
   const { data, isPending, isError, refetch, isFetching } = useRecommendations()
   const { data: automation } = useAutomation()
+  const { data: windowResult, isError: windowError } = useWindowRecommendation()
+  const windowRecommendation = windowError ? null : windowResult
+  const advice = windowRecommendation && windowAdvice[windowRecommendation.action]
 
   const sorted = sortRecommendations(data?.items ?? [])
   // Proposed ones need an answer; applied ones stay in view so they can be reverted any time
@@ -108,8 +117,19 @@ export function RecommendationSection() {
           <Lightbulb className="size-4 text-muted" aria-hidden />
           AI 기준값 추천
         </h2>
-        <p className="text-xs text-muted">실내 측정값과 날씨 예보로 계산합니다. 적용을 눌러야 반영됩니다.</p>
+        <p className="text-xs text-muted">실내 측정값과 날씨 예보를 바탕으로 추천합니다.</p>
       </div>
+
+      {advice && (
+        <article className="mb-3 rounded-xl border border-border bg-surface p-4">
+          <h3 className="font-semibold">{advice.title}</h3>
+          <p className="mt-1 text-sm text-muted">
+            {windowRecommendation.reason === 'RAIN_FORECAST'
+              ? `2시간 이내 강수 확률이 ${windowRecommendation.threshold}% 이상입니다! 창문 닫기를 추천드립니다!`
+              : advice.detail}
+          </p>
+        </article>
+      )}
 
       {isPending ? (
         <div className="h-32 animate-pulse rounded-xl border border-border bg-surface" />
@@ -154,7 +174,7 @@ export function RecommendationSection() {
                 />
               </div>
             </div>
-          ) : (
+          ) : windowRecommendation ? null : (
             <p className="rounded-xl border border-border bg-surface p-6 text-center text-sm text-muted">
               지금은 새로 추천할 기준값이 없습니다.
             </p>
